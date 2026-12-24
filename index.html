@@ -42,21 +42,21 @@
   /* ---------- 照片 ---------- */
   #photoLayer{position:fixed; inset:0; z-index:3; pointer-events:none;}
   .card{
-    position:absolute; width:150px; padding:9px 9px 26px;
+    position:absolute; width:124px; padding:7px 7px 22px;
     background:linear-gradient(180deg,#fffdf8,#f3ead9);
     border-radius:7px; box-shadow:0 14px 34px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.4);
     pointer-events:auto; cursor:grab; user-select:none; touch-action:none;
     animation:floaty 5.5s ease-in-out infinite; will-change:transform;
   }
   .card:active{cursor:grabbing;}
-  .card img{width:100%; height:128px; object-fit:cover; border-radius:3px; display:block; background:#e7ddcb; pointer-events:none;}
+  .card img{width:100%; height:94px; object-fit:cover; border-radius:3px; display:block; background:#e7ddcb; pointer-events:none;}
   .card .cap{
     position:absolute; left:9px; right:9px; bottom:6px; text-align:center;
     color:#7a5a2e; font-family:"Comic Sans MS","Segoe Print","KaiTi",cursive;
     font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none;
   }
   .card .zoom-hint{
-    position:absolute; left:9px; right:9px; top:9px; height:128px; border-radius:3px;
+    position:absolute; left:7px; right:7px; top:7px; height:94px; border-radius:3px;
     display:flex; align-items:center; justify-content:center;
     background:rgba(20,10,0,.35); color:#fff; font-size:22px; opacity:0; transition:opacity .2s;
     pointer-events:none;
@@ -69,6 +69,20 @@
     box-shadow:0 3px 8px rgba(0,0,0,.4); opacity:0; transition:opacity .2s; z-index:2;
   }
   .card:hover .del{opacity:1;}
+  /* 挂绳 + 图钉：绳长由 JS 按树的缩放写入 --rope */
+  .card::before{
+    content:""; position:absolute; left:50%; top:calc(-1 * var(--rope,14px));
+    width:2.5px; height:var(--rope,14px); transform:translateX(-50%);
+    background:linear-gradient(180deg,#f3d98f,#8a6420);
+    border-radius:2px; box-shadow:0 1px 2px rgba(0,0,0,.45);
+    pointer-events:none;
+  }
+  .card::after{
+    content:""; position:absolute; left:50%; top:-6px; width:11px; height:11px;
+    transform:translateX(-50%); border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#fff3c4,#e0a52f 60%,#9c6b17);
+    box-shadow:0 2px 5px rgba(0,0,0,.55); pointer-events:none;
+  }
   @keyframes floaty{
     0%,100%{transform:translateY(0) rotate(var(--rot,0deg));}
     50%{transform:translateY(-12px) rotate(calc(var(--rot,0deg) + 2.5deg));}
@@ -171,9 +185,10 @@
   body.eco .title h1{filter:none;}
 
   @media (max-width:640px){
-    .card{width:104px; padding:6px 6px 20px;}
-    .card img,.card .zoom-hint{height:84px;}
-    .card .cap{font-size:11px; bottom:4px;}
+    .card{width:72px; padding:4px 4px 14px;}
+    .card img{height:54px;}
+    .card .zoom-hint{height:54px; top:4px; left:4px; right:4px;}
+    .card .cap{font-size:9px; bottom:3px;}
     .btn{padding:10px 12px; font-size:13px;}
     .cam-wrap{width:140px;}
     .hint{display:none;}
@@ -623,11 +638,37 @@
       card.addEventListener("pointerup",up);
     });
   }
+  /* 沿树冠锥面计算第 i 张照片的挂点（返回相对视口的左上角百分比与绳长） */
+  function treeSlot(i,cw,ch){
+    // 沿树冠分层、左右交替悬挂；照片过多时回绕错落堆叠（仍可手动拖动）
+    const TOP=.2, START=.3, MAXT=.86;
+    const dt=Math.max(.13,Math.min(.22,(ch*.68)/TREE_H));
+    let t, side=0, jitterX=6*U;
+    if(i===0){
+      t=TOP;
+    }else{
+      const k=i-1;
+      const layer=1+Math.floor(k/2);
+      const layers=Math.max(2,Math.round((MAXT-START)/dt)+1);
+      const wrapped=(layer-1)%layers;
+      const cycles=Math.floor((layer-1)/layers);
+      t=START+wrapped*dt+rand(-.015,.015);
+      side=(k%2===0)?-1:1;
+      if(cycles>0) jitterX=16*U;             // 回绕堆叠时加大横向错位
+    }
+    t=Math.max(.16,Math.min(MAXT,t));
+    const rr=TREE_R*t*.92;                  // 贴住该层树枝外缘
+    const ax=CX+(side===0?0:side*rr)+rand(-jitterX,jitterX);
+    const ay=BASE_Y-TREE_H*(1-t);           // 绳端所在的树枝高度
+    const rope=rand(8,18)*Math.max(U,.7);
+    let left=ax-cw/2;
+    let top=ay+rope-4;                      // 图钉稍微压进枝叶
+    left=Math.max(4,Math.min(W-cw-4,left));
+    top=Math.max(58,Math.min(H-ch-8,top));
+    return {lv:left/W*100, tv:top/H*100, rope};
+  }
   function addCard(src,name){
     const card=document.createElement("div"); card.className="card";
-    const side=cardIndex%2===0?"left":"right", col=Math.floor(cardIndex/2);
-    card.style.top=(16+((col*23)%58)+rand(-3,3))+"vh";
-    card.style[side]=(3+((cardIndex*7)%12))+"vw";
     card.style.setProperty("--rot",rand(-7,7).toFixed(1)+"deg");
     card.style.animationDelay=(-rand(0,3)).toFixed(2)+"s";
     card.style.zIndex=5+(cardIndex%5);
@@ -640,6 +681,11 @@
     del.addEventListener("click",()=>card.remove());
     card.append(img,hint,cap,del);
     photoLayer.appendChild(card);
+    const cw=card.offsetWidth||150, ch=card.offsetHeight||165;
+    const slot=treeSlot(cardIndex,cw,ch);
+    card.style.setProperty("--rope",slot.rope.toFixed(1)+"px");
+    card.style.left=slot.lv.toFixed(2)+"vw";
+    card.style.top=slot.tv.toFixed(2)+"vh";
     makeDraggable(card,()=>openLightbox(src));
     cardIndex++;
   }
